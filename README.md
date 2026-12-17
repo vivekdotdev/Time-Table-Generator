@@ -4,11 +4,11 @@ A beautiful, responsive web application for creating and managing weekly schedul
 
 ## Features
 
-- **Add Classes**: Create class entries with subject name, day(s) of week, start/end times, and optional location
+- **Add and Edit Classes**: Create class entries with subject name, day(s) of week, start/end times, and optional location
 - **Weekly Grid View**: Visual representation of your schedule from Monday to Sunday with time slots from 6 AM to 10 PM
 - **Auto-Arrange**: Automatically optimize your schedule to avoid time conflicts using a greedy scheduling algorithm
 - **Conflict Detection**: Visual alerts when classes overlap on the same day and time
-- **Save/Load**: Automatic persistence to localStorage - your schedule is saved automatically
+- **Save/Load**: Browser-local storage, including after deleting the last class. No login or database is required
 - **PDF Export**: Export your timetable as a professional PDF document (grid view or class list)
 - **Dark Mode**: Toggle between light and dark themes
 - **Responsive Design**: Works seamlessly on desktop, tablet, and mobile devices
@@ -24,7 +24,7 @@ The auto-arrange feature uses a **greedy scheduling algorithm** to optimize your
    - If there's a conflict, search for the next available time slot (in 30-minute increments) within the school day (6 AM - 10 PM)
    - Multi-day classes are handled atomically - all days must have availability for the same time slot
 4. **Verification**: After arranging, the algorithm verifies no conflicts exist in the final schedule
-5. **Handle Unschedulable Classes**: Classes that can't fit anywhere are flagged and the user is notified
+5. **Handle Unschedulable Classes**: If any class cannot fit, the existing timetable stays unchanged and the user is notified
 
 This approach ensures that:
 - Longer classes (harder to place) get priority scheduling
@@ -36,19 +36,21 @@ This approach ensures that:
 
 ### Prerequisites
 
-- Node.js 18+ and npm
+- Node.js 22 or newer and npm
 
 ### Installation
 
 ```bash
 # Install dependencies
-npm install
+npm ci
 
 # Start the development server
 npm run dev
 ```
 
 The application will be available at `http://localhost:5000`
+
+Run `npm run check` to type-check and `npm test` for scheduling and storage regression tests.
 
 ### Building for Production
 
@@ -103,8 +105,8 @@ npm start
 
 ### Deploy Elsewhere
 
-1. Build the project: `npm run build`
-2. Deploy the `dist` folder to your preferred hosting service (Vercel, Netlify, etc.)
+1. Build the project: `npm run build:static` from the repository root
+2. Deploy the `dist/public` folder to your preferred hosting service (Vercel, Netlify, etc.)
 
 ## Usage
 

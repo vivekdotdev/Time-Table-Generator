@@ -1,8 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import {
   Download,
-  RefreshCw,
-  Save,
   Trash2,
   Clock,
   FileText,
@@ -43,44 +41,41 @@ import {
   getClassColor,
   formatRelativeTime,
 } from "@/lib/timetable-utils";
-import type { ClassItem, InsertClassItem, TimeConflict } from "@shared/schema";
+import type { ClassItem, InsertClassItem } from "@shared/schema";
 
 export default function Home() {
   const { toast } = useToast();
-  const [classes, setClasses] = useState<ClassItem[]>([]);
-  const [conflicts, setConflicts] = useState<TimeConflict[]>([]);
-  const [lastSaved, setLastSaved] = useState<string | null>(null);
+  const [initial] = useState(loadTimetable);
+  const [classes, setClasses] = useState<ClassItem[]>(initial.classes);
+  const conflicts = findConflicts(classes);
+  const [lastSaved, setLastSaved] = useState<string | null>(initial.lastUpdated);
   const [showClearDialog, setShowClearDialog] = useState(false);
-  const [isAutoArranging, setIsAutoArranging] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const editingClass = classes.find((item) => item.id === editingId);
+  const lastWritten = useRef(classes);
   const formRef = useRef<HTMLDivElement>(null);
 
-  // Load timetable from localStorage on mount
   useEffect(() => {
-    const { classes: savedClasses, lastUpdated } = loadTimetable();
-    if (savedClasses.length > 0) {
-      setClasses(savedClasses);
-      setLastSaved(lastUpdated);
-      toast({
-        title: "Timetable loaded",
-        description: `${savedClasses.length} class${savedClasses.length !== 1 ? "es" : ""} restored from your last session.`,
-      });
-    }
-  }, []);
-
-  // Update conflicts whenever classes change
-  useEffect(() => {
-    setConflicts(findConflicts(classes));
-  }, [classes]);
-
-  // Auto-save to localStorage whenever classes change
-  useEffect(() => {
-    if (classes.length > 0) {
-      saveTimetable(classes);
-      setLastSaved(new Date().toISOString());
-    }
-  }, [classes]);
+    if (lastWritten.current === classes) return;
+    lastWritten.current = classes;
+    const savedAt = saveTimetable(classes);
+    setLastSaved(savedAt);
+    if (!savedAt) toast({
+      title: "Could not save in this browser",
+      description: "Your changes are still on screen. Export a PDF before closing this tab.",
+      variant: "destructive",
+    });
+  }, [classes, toast]);
 
   const handleAddClass = useCallback((classData: InsertClassItem) => {
+    if (editingClass) {
+      setClasses((prev) => prev.map((item) =>
+        item.id === editingClass.id ? { ...item, ...classData } : item,
+      ));
+      setEditingId(null);
+      toast({ title: "Class updated" });
+      return;
+    }
     const newClass: ClassItem = {
       ...classData,
       id: generateId(),
@@ -91,25 +86,19 @@ export default function Home() {
       title: "Class added",
       description: `"${classData.name}" has been added to your schedule.`,
     });
-  }, [classes.length, toast]);
+  }, [classes.length, editingClass, toast]);
 
   const handleDeleteClass = useCallback((id: string) => {
-    setClasses((prev) => {
-      const classToDelete = prev.find((c) => c.id === id);
-      if (classToDelete) {
-        toast({
-          title: "Class removed",
-          description: `"${classToDelete.name}" has been removed from your schedule.`,
-        });
-      }
-      return prev.filter((c) => c.id !== id);
-    });
-  }, [toast]);
+    const classToDelete = classes.find((entry) => entry.id === id);
+    if (!classToDelete) return;
+    setClasses((prev) => prev.filter((item) => item.id !== id));
+    setEditingId((current) => current === id ? null : current);
+    toast({ title: "Class removed", description: classToDelete.name });
+  }, [classes, toast]);
 
   const handleClearAll = useCallback(() => {
     setClasses([]);
-    saveTimetable([]);
-    setLastSaved(null);
+    setEditingId(null);
     setShowClearDialog(false);
     toast({
       title: "Schedule cleared",
@@ -118,43 +107,19 @@ export default function Home() {
   }, [toast]);
 
   const handleAutoArrange = useCallback(() => {
-    if (classes.length === 0) {
+    if (classes.length === 0) return;
+    const result = autoArrangeClasses(classes);
+    if (result.conflicts.length || findConflicts(result.arranged).length) {
       toast({
-        title: "No classes to arrange",
-        description: "Add some classes first before auto-arranging.",
+        title: "Could not arrange every class",
+        description: "Nothing was moved or removed. Edit overlapping or out-of-hours classes and try again.",
         variant: "destructive",
       });
       return;
     }
-
-    setIsAutoArranging(true);
-
-    // Simulate a brief delay for UX
-    setTimeout(() => {
-      const { arranged, conflicts: unschedulable } = autoArrangeClasses(classes);
-
-      // Reassign colors to arranged classes
-      const coloredArranged = arranged.map((c, i) => ({
-        ...c,
-        color: getClassColor(i),
-      }));
-
-      setClasses(coloredArranged);
-      setIsAutoArranging(false);
-
-      if (unschedulable.length > 0) {
-        toast({
-          title: "Some classes couldn't be scheduled",
-          description: `${unschedulable.length} class${unschedulable.length !== 1 ? "es" : ""} couldn't fit without conflicts and ${unschedulable.length !== 1 ? "were" : "was"} removed.`,
-          variant: "destructive",
-        });
-      } else {
-        toast({
-          title: "Schedule optimized",
-          description: "All classes have been arranged without conflicts!",
-        });
-      }
-    }, 500);
+    setEditingId(null);
+    setClasses(result.arranged);
+    toast({ title: "Schedule optimized", description: "All classes fit without overlapping." });
   }, [classes, toast]);
 
   const handleExportPDF = useCallback(() => {
@@ -224,15 +189,11 @@ export default function Home() {
                 variant="outline"
                 size="sm"
                 onClick={handleAutoArrange}
-                disabled={isAutoArranging || classes.length === 0}
+                disabled={classes.length === 0}
                 className="hidden sm:flex"
                 data-testid="button-auto-arrange"
               >
-                {isAutoArranging ? (
-                  <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-                ) : (
-                  <Wand2 className="h-4 w-4 mr-2" />
-                )}
+                <Wand2 className="h-4 w-4 mr-2" />
                 Auto-Arrange
               </Button>
 
@@ -242,6 +203,7 @@ export default function Home() {
                     variant="outline"
                     size="sm"
                     disabled={classes.length === 0}
+                    aria-label="Export timetable"
                     data-testid="button-export-menu"
                   >
                     <Download className="h-4 w-4 sm:mr-2" />
@@ -266,6 +228,7 @@ export default function Home() {
                   size="icon"
                   onClick={() => setShowClearDialog(true)}
                   className="text-muted-foreground hover:text-destructive"
+                  aria-label="Clear all classes"
                   data-testid="button-clear-all"
                 >
                   <Trash2 className="h-4 w-4" />
@@ -290,15 +253,11 @@ export default function Home() {
           <Button
             variant="outline"
             onClick={handleAutoArrange}
-            disabled={isAutoArranging || classes.length === 0}
+            disabled={classes.length === 0}
             className="w-full"
             data-testid="button-auto-arrange-mobile"
           >
-            {isAutoArranging ? (
-              <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-            ) : (
-              <Wand2 className="h-4 w-4 mr-2" />
-            )}
+            <Wand2 className="h-4 w-4 mr-2" />
             Auto-Arrange Schedule
           </Button>
         </div>
@@ -307,11 +266,13 @@ export default function Home() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left column: Form and Class List */}
           <div className="lg:col-span-1 space-y-6" ref={formRef}>
-            <AddClassForm onAddClass={handleAddClass} />
+            <AddClassForm key={editingClass?.id ?? "new"} onAddClass={handleAddClass}
+              editingClass={editingClass} onCancelEdit={() => setEditingId(null)} />
             <ClassList
               classes={classes}
               conflicts={conflicts}
               onDeleteClass={handleDeleteClass}
+              onEditClass={(id) => { setEditingId(id); scrollToForm(); }}
             />
           </div>
 

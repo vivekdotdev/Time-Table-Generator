@@ -1,4 +1,4 @@
-import { Trash2, MapPin, Clock, Calendar } from "lucide-react";
+import { Pencil, Trash2, MapPin, Clock, Calendar } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,9 +11,10 @@ interface ClassListProps {
   classes: ClassItem[];
   conflicts: TimeConflict[];
   onDeleteClass: (id: string) => void;
+  onEditClass: (id: string) => void;
 }
 
-export function ClassList({ classes, conflicts, onDeleteClass }: ClassListProps) {
+export function ClassList({ classes, conflicts, onDeleteClass, onEditClass }: ClassListProps) {
   const sortedClasses = useMemo(() => sortByTime(classes), [classes]);
 
   // Create a set of class IDs that have conflicts
@@ -81,7 +82,13 @@ export function ClassList({ classes, conflicts, onDeleteClass }: ClassListProps)
                     </div>
                   </div>
                 </div>
+                <div className="flex shrink-0">
+                <Button variant="ghost" size="icon" aria-label={`Edit ${classItem.name}`}
+                  onClick={() => onEditClass(classItem.id)}>
+                  <Pencil className="h-4 w-4" />
+                </Button>
                 <Button
+                  aria-label={`Delete ${classItem.name}`}
                   variant="ghost"
                   size="icon"
                   className="shrink-0 text-muted-foreground hover:text-destructive"
@@ -90,6 +97,7 @@ export function ClassList({ classes, conflicts, onDeleteClass }: ClassListProps)
                 >
                   <Trash2 className="h-4 w-4" />
                 </Button>
+                </div>
               </div>
             ))}
           </div>

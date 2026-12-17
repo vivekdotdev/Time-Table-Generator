@@ -18,12 +18,14 @@ import { insertClassItemSchema, DAYS, type InsertClassItem, type Day } from "@sh
 
 interface AddClassFormProps {
   onAddClass: (classItem: InsertClassItem) => void;
+  editingClass?: InsertClassItem | null;
+  onCancelEdit?: () => void;
 }
 
-export function AddClassForm({ onAddClass }: AddClassFormProps) {
+export function AddClassForm({ onAddClass, editingClass, onCancelEdit }: AddClassFormProps) {
   const form = useForm<InsertClassItem>({
     resolver: zodResolver(insertClassItemSchema),
-    defaultValues: {
+    defaultValues: editingClass ?? {
       name: "",
       days: [],
       startTime: "09:00",
@@ -48,7 +50,7 @@ export function AddClassForm({ onAddClass }: AddClassFormProps) {
       <CardHeader className="pb-4">
         <CardTitle className="flex items-center gap-2 text-xl font-semibold">
           <BookOpen className="h-5 w-5 text-primary" />
-          Add New Class
+          {editingClass ? "Edit Class" : "Add New Class"}
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -201,8 +203,9 @@ export function AddClassForm({ onAddClass }: AddClassFormProps) {
 
             <Button type="submit" className="w-full sm:w-auto" data-testid="button-add-class">
               <Plus className="h-4 w-4 mr-2" />
-              Add Class
+              {editingClass ? "Save Changes" : "Add Class"}
             </Button>
+            {editingClass && <Button type="button" variant="ghost" onClick={onCancelEdit}>Cancel</Button>}
           </form>
         </Form>
       </CardContent>
