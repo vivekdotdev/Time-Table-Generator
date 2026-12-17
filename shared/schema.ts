@@ -14,9 +14,9 @@ export const DAYS = [
 export type Day = (typeof DAYS)[number];
 
 // Class/Subject schema
-export const classItemSchema = z.object({
+const classFields = z.object({
   id: z.string(),
-  name: z.string().min(1, "Subject name is required"),
+  name: z.string().trim().min(1, "Subject name is required").max(120, "Use 120 characters or fewer"),
   days: z.array(z.enum(DAYS)).min(1, "At least one day is required"),
   startTime: z.string().regex(/^([01]?[0-9]|2[0-3]):[0-5][0-9]$/, "Invalid time format"),
   endTime: z.string().regex(/^([01]?[0-9]|2[0-3]):[0-5][0-9]$/, "Invalid time format"),
@@ -24,15 +24,36 @@ export const classItemSchema = z.object({
   color: z.string().optional(),
 });
 
+export const DAY_START = 6 * 60;
+export const DAY_END = 22 * 60;
+
+function validateClassTime(data: { startTime: string; endTime: string; days: Day[] }, ctx: z.RefinementCtx) {
+  const minutes = (time: string) => {
+    const [h, m] = time.split(":").map(Number);
+    return h * 60 + m;
+  };
+  const start = minutes(data.startTime);
+  const end = minutes(data.endTime);
+  if (start < DAY_START || start >= DAY_END) {
+    ctx.addIssue({ code: "custom", path: ["startTime"], message: "Start must be between 6 AM and 10 PM." });
+  }
+  if (end > DAY_END || end <= start) {
+    ctx.addIssue({ code: "custom", path: ["endTime"], message: "End must be after start and no later than 10 PM." });
+  }
+  if (new Set(data.days).size !== data.days.length) {
+    ctx.addIssue({ code: "custom", path: ["days"], message: "Choose each day only once." });
+  }
+}
+
+export const classItemSchema = classFields.superRefine(validateClassTime);
 export type ClassItem = z.infer<typeof classItemSchema>;
 
-// Insert schema (without auto-generated id and color)
-export const insertClassItemSchema = classItemSchema.omit({ id: true, color: true });
+export const insertClassItemSchema = classFields.omit({ id: true, color: true }).superRefine(validateClassTime);
 export type InsertClassItem = z.infer<typeof insertClassItemSchema>;
 
 // Timetable schema
 export const timetableSchema = z.object({
-  classes: z.array(classItemSchema),
+  classes: z.array(classFields),
   lastUpdated: z.string().optional(),
 });
 

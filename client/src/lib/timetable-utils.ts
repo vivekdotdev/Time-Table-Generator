@@ -1,5 +1,5 @@
 import type { ClassItem, Day, TimeConflict, TimeSlot } from "@shared/schema";
-import { CLASS_COLORS, DAYS } from "@shared/schema";
+import { CLASS_COLORS, DAYS, DAY_START, DAY_END, classItemSchema, timetableSchema } from "@shared/schema";
 
 // Convert time string to minutes since midnight
 export function timeToMinutes(time: string): number {
@@ -169,10 +169,14 @@ export function autoArrangeClasses(
   const occupiedSlots: Map<Day, Array<{ start: number; end: number; classId: string }>> = new Map();
   DAYS.forEach((day) => occupiedSlots.set(day, []));
 
-  const gridStart = 6 * 60; // 6 AM
-  const gridEnd = 22 * 60; // 10 PM
+  const gridStart = DAY_START;
+  const gridEnd = DAY_END;
 
   for (const classItem of sorted) {
+    if (!classItemSchema.safeParse(classItem).success) {
+      unschedulable.push(classItem);
+      continue;
+    }
     const classStart = timeToMinutes(classItem.startTime);
     const classEnd = timeToMinutes(classItem.endTime);
     const duration = classEnd - classStart;
@@ -232,25 +236,27 @@ export function autoArrangeClasses(
 const STORAGE_KEY = "timetable_data";
 
 // Save timetable to localStorage
-export function saveTimetable(classes: ClassItem[]): void {
+export function saveTimetable(classes: ClassItem[]): string | null {
   const data = {
     classes,
     lastUpdated: new Date().toISOString(),
   };
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    return data.lastUpdated;
+  } catch {
+    return null;
+  }
 }
 
 // Load timetable from localStorage
 export function loadTimetable(): { classes: ClassItem[]; lastUpdated: string | null } {
-  const stored = localStorage.getItem(STORAGE_KEY);
-  if (!stored) return { classes: [], lastUpdated: null };
-
   try {
-    const data = JSON.parse(stored);
-    return {
-      classes: data.classes || [],
-      lastUpdated: data.lastUpdated || null,
-    };
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (!stored) return { classes: [], lastUpdated: null };
+    const result = timetableSchema.safeParse(JSON.parse(stored));
+    if (!result.success) return { classes: [], lastUpdated: null };
+    return { classes: result.data.classes, lastUpdated: result.data.lastUpdated ?? null };
   } catch {
     return { classes: [], lastUpdated: null };
   }
